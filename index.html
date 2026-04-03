@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>🔥 Clash Arena ULTRA PRO</title>
+
+<style>
+body{
+margin:0;
+font-family:sans-serif;
+color:white;
+text-align:center;
+background:linear-gradient(rgba(0,0,0,0.7),rgba(0,0,0,0.9)),
+url('https://images.unsplash.com/photo-1542751371-adc38448a05e');
+background-size:cover;
+background-position:center;
+}
+
+.container{
+display:flex;
+justify-content:center;
+align-items:center;
+flex-direction:column;
+height:100vh;
+}
+
+h1{
+font-size:8vw;
+color:#00ff99;
+text-shadow:0 0 25px #00ff99;
+}
+
+.box{
+background:rgba(0,0,0,0.7);
+padding:20px;
+border-radius:15px;
+width:95%;
+max-width:500px;
+}
+
+input{
+width:90%;
+padding:15px;
+font-size:20px;
+border-radius:10px;
+border:none;
+margin:10px;
+}
+
+button{
+padding:15px 25px;
+font-size:18px;
+border:none;
+border-radius:10px;
+background:#00ff99;
+cursor:pointer;
+margin:5px;
+}
+
+.score{
+display:flex;
+justify-content:space-between;
+width:95%;
+max-width:500px;
+font-size:22px;
+}
+
+.timer{
+font-size:26px;
+color:gold;
+margin:10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🔥 Clash Arena ULTRA</h1>
+
+<div class="box" id="nameBox">
+<input id="name" placeholder="Enter Name">
+<button onclick="nextStep()">Next</button>
+</div>
+
+<div class="box" id="modeBox" style="display:none;">
+<button onclick="startAI()">Play with AI</button>
+<button onclick="showRoom()">Play with Opponent</button>
+</div>
+
+<div class="box" id="roomBox" style="display:none;">
+<input id="roomId" placeholder="Enter Room ID">
+<button onclick="joinRoom()">Join</button>
+<p id="status"></p>
+</div>
+
+<div id="game" style="display:none;">
+<div class="score">
+<span id="player">YOU: 0</span>
+<span id="opp">OPP: 0</span>
+</div>
+
+<div class="timer" id="timer">20</div>
+
+<h2 id="question"></h2>
+<p>Answers Left: <span id="left">3</span></p>
+
+<input id="answer" placeholder="Type answer" enterkeyhint="go">
+<button onclick="sendAnswer()">Send</button>
+
+<div id="log"></div>
+</div>
+
+<div id="result"></div>
+
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+<script>
+
+// FIREBASE CONFIG
+const firebaseConfig = {
+apiKey: "AIzaSyBgJgEBU3H6K5krO9GOo4i2Xrd7evfgUYM",
+authDomain: "answer-clash.firebaseapp.com",
+databaseURL: "https://answer-clash-default-rtdb.firebaseio.com",
+projectId: "answer-clash"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// STATE
+let name="", mode="ai", room="", player=1;
+let score=0, oppScore=0, qIndex=0;
+let usedAnswers=[], playerCount=0, aiCount=0;
+let timer;
+
+// QUESTIONS (SAME)
+const questions=[
+{q:"Name Pakistani Drinks",a:["pepsi","coke","dew","roohafza","pakola","sprite","sting","7up","revive","jam-e-shirin"]},
+{q:"Name Pakistani Snacks",a:["samosa","pakora","nimco","chips","lays","kurkure","popcorn","bun kebab","roll","chaat"]},
+{q:"Name Pakistani Cities",a:["karachi","lahore","islamabad","faisalabad","multan","gujranwala","peshawar","quetta","sialkot","hyderabad"]},
+{q:"Name Pakistani YouTubers",a:["ducky","sham idrees","zain ul abidin","maaz safder","rajab butt","sistrology","areeka","saad rehman","mooroo","irfan junejo"]},
+{q:"Name Pakistani Rappers",a:["talha anjum","talhah yunus","young stunners","bohemia","imran khan","faris shafi","hasan raheem","rap demon","jokhay","ty"]},
+{q:"Name World Games",a:["pubg","free fire","gta","minecraft","call of duty","fortnite","valorant","fifa","tekken","clash royale"]},
+{q:"Name Pakistani Foods",a:["biryani","karahi","haleem","nihari","pulao","kebab","chapli kebab","tikka","daal chawal","paratha"]},
+{q:"Name Mobile Apps",a:["tiktok","facebook","instagram","whatsapp","snapchat","messenger","youtube","imo","twitter","telegram"]},
+{q:"Name Pakistani Brands",a:["j.","khaadi","gul ahmed","outfitters","service","bata","bonanza","edenrobe","sapphire","limelight"]},
+{q:"Name Pakistani TV Shows",a:["bulbulay","suno chanda","ishq murshid","mere paas tum ho","parizaad","alif","ehd e wafa","khuda aur mohabbat","angna","zindagi gulzar hai"]},
+{q:"Name Pakistani Festivals",a:["eid","eid ul adha","eid milad un nabi","ramzan","shab e barat","independence day","defence day","basant","ashura","chaand raat"]},
+{q:"Name Pakistani Actors",a:["fawad khan","mahira khan","humayun saeed","fahad mustafa","imran abbas","ayezakhan","danish taimoor","saba qamar","bilal abbas","iqra aziz"]}
+];
+
+// ENTER FIX
+document.addEventListener("DOMContentLoaded",()=>{
+document.getElementById("answer").addEventListener("keydown",(e)=>{
+if(e.key==="Enter"){e.preventDefault();sendAnswer();}
+});
+});
+
+// FLOW
+function nextStep(){
+name=document.getElementById("name").value;
+if(!name)return alert("Enter name");
+document.getElementById("nameBox").style.display="none";
+document.getElementById("modeBox").style.display="block";
+}
+
+function startAI(){mode="ai";startGame();}
+function showRoom(){
+mode="room";
+document.getElementById("modeBox").style.display="none";
+document.getElementById("roomBox").style.display="block";
+}
+
+// REAL ROOM
+function joinRoom(){
+room=document.getElementById("roomId").value;
+if(!room)return alert("Enter Room ID");
+
+document.getElementById("status").innerText="🔍 Searching...";
+
+let ref=db.ref("rooms/"+room);
+
+ref.once("value",snap=>{
+if(!snap.exists()){
+player=1;
+ref.set({p1:name,p2:"",ready:false,score1:0,score2:0,q:0});
+waitPlayer();
+}else{
+let d=snap.val();
+if(!d.p2){
+player=2;
+ref.update({p2:name,ready:true});
+startGame();
+listenGame();
+}else{
+document.getElementById("status").innerText="❌ Room Full";
+}
+}
+});
+}
+
+// WAIT + NO PLAYER
+function waitPlayer(){
+let start=Date.now();
+
+let int=setInterval(()=>{
+db.ref("rooms/"+room).once("value",snap=>{
+let d=snap.val();
+
+if(d && d.ready){
+clearInterval(int);
+document.getElementById("status").innerText="✅ Connected!";
+setTimeout(()=>{startGame();listenGame();},1000);
+}
+
+if(Date.now()-start>10000){
+clearInterval(int);
+document.getElementById("status").innerText="❌ No Player Found";
+db.ref("rooms/"+room).remove();
+}
+
+});
+},1000);
+}
+
+// LISTEN
+function listenGame(){
+db.ref("rooms/"+room).on("value",snap=>{
+let d=snap.val();
+if(!d)return;
+
+score=(player==1)?d.score1:d.score2;
+oppScore=(player==1)?d.score2:d.score1;
+
+if(d.q!=qIndex){
+qIndex=d.q;
+loadQ();
+}
+
+update();
+});
+}
+
+// GAME
+function startGame(){
+document.getElementById("roomBox").style.display="none";
+document.getElementById("modeBox").style.display="none";
+document.getElementById("game").style.display="block";
+loadQ();
+}
+
+function loadQ(){
+usedAnswers=[];
+playerCount=0;
+aiCount=0;
+
+document.getElementById("left").innerText=3;
+document.getElementById("question").innerText=questions[qIndex].q;
+startTimer();
+}
+
+// TIMER FIX
+function startTimer(){
+let t=20;
+document.getElementById("timer").innerText=t;
+
+clearInterval(timer);
+timer=setInterval(()=>{
+t--;
+document.getElementById("timer").innerText=t;
+
+if(t<=0){
+clearInterval(timer);
+nextQ();
+}
+},1000);
+}
+
+// ANSWER
+function sendAnswer(){
+let input=document.getElementById("answer");
+let ans=input.value.toLowerCase().trim();
+if(ans==="")return;
+
+if(playerCount>=3){log("❌ Only 3 answers");return;}
+if(usedAnswers.includes(ans)){log("❌ Duplicate");return;}
+
+let q=questions[qIndex];
+
+if(q.a.includes(ans)){
+score+=10;
+usedAnswers.push(ans);
+log("✅ "+ans);
+}else{
+log("❌ Rejected");
+}
+
+playerCount++;
+document.getElementById("left").innerText=3-playerCount;
+
+input.value="";
+setTimeout(()=>input.focus(),50);
+
+if(mode==="ai") aiTurn();
+
+if(mode==="room"){
+let ref=db.ref("rooms/"+room);
+if(player==1) ref.update({score1:score,q:qIndex});
+else ref.update({score2:score,q:qIndex});
+}
+
+update();
+
+if(playerCount>=3){
+clearInterval(timer);
+setTimeout(nextQ,1000);
+}
+}
+
+// AI
+function aiTurn(){
+if(aiCount>=3)return;
+
+let q=questions[qIndex];
+let available=q.a.filter(a=>!usedAnswers.includes(a));
+if(available.length===0)return;
+
+let aiAns=available[Math.floor(Math.random()*available.length)];
+usedAnswers.push(aiAns);
+oppScore+=10;
+aiCount++;
+
+log("🤖 "+aiAns);
+}
+
+// NEXT
+function nextQ(){
+qIndex++;
+
+if(mode==="room"){
+db.ref("rooms/"+room).update({q:qIndex});
+}
+
+if(qIndex>=questions.length){
+endGame();
+return;
+}
+
+loadQ();
+}
+
+// UPDATE
+function update(){
+document.getElementById("player").innerText=name+": "+score;
+document.getElementById("opp").innerText=(mode=="ai"?"AI":"OPP")+": "+oppScore;
+}
+
+function log(t){
+document.getElementById("log").innerHTML+=t+"<br>";
+}
+
+// END
+function endGame(){
+document.getElementById("game").style.display="none";
+document.getElementById("result").innerHTML="<h1>🏆 Game Over</h1><h2>"+score+" vs "+oppScore+"</h2>";
+}
+
+</script>
+
+</body>
+</html>
